@@ -340,7 +340,7 @@ local function tagText(verdict, item, settings)
                 .. " Here on its mailbox row keeps it.", r.picked and "You picked AH" or "A price spike",
                 ns.Valuation.SpikeText(r.spike), ageText(p.age), money(r.spike.over)) .. sells
         end
-        return "You picked AH on its mailbox row: it goes to your bank alt to be sold, this visit only." .. sells
+        return "You picked AH on its mailbox row to sell it this visit." .. sells
     elseif verdict == "ah" then
         return string.format("Auction price today: %s each%s%s. After the %d%% cut and the %dh deposit: %s more than a vendor.",
             money(unit), basis, ageText(p.age), math.floor(settings.cut * 100 + 0.5),
@@ -429,6 +429,8 @@ function BankAlt.TooltipLines(item, record, settings, mode)
     local otherLabel, otherText
     if not tag then otherLabel, otherText = BankAlt.OtherLine(item, ns.Bags.HoldReason() or false) end
     local label = tag and (tag.text .. ": " .. tag.label .. (r.pinned and ", pinned" or "")) or otherLabel
+    if label and r.bankTo and not ns.Bags.HoldReason() then label = label .. " to " .. r.bankTo end
+    if label and r.addressError then label = label .. " (stays: " .. r.addressError .. ")" end
     if not label and (short or not record) then return lines end
     lines[1] = { "Mailworthy" .. (label and ("  |cffffffff[" .. label .. "]|r") or ""), 1, 0.82, 0 }
     if otherText and not short then lines[#lines + 1] = { otherText, 1, 1, 1 } end

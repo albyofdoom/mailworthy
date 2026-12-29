@@ -76,7 +76,11 @@ local function at(widget, x, y, point) win.at(widget, x, y, point) end
 
 local function setHint(text) nameHint:SetText(text or "") end
 
-local function setView(v)
+local role, pickerTitle, roleLabels = nil, nil, {}
+
+local function setView(v, target)
+    role = target
+    if nameBox then nameBox:SetText("") end
     view = v
     pendingUnknown = nil
     if nameHint then setHint("") end
@@ -94,6 +98,7 @@ function UI.UseTyped()
     local text = ns.Config.Clean(nameBox:GetText())
     if not text then return setHint("Type a name first, or pick one above.") end
     if text:lower() == tostring(ns.PlayerName()):lower() then
+        if role then return setHint("That is this character. Choose another recipient or press Use bank alt.") end
         return setHint("That's this character. Pick the character that should receive the mail, or, if this "
             .. "character is the one receiving it, press \"This character is my bank alt\".")
     end
@@ -110,12 +115,19 @@ end
 
 function UI.Choose(name)
     pendingUnknown = nil
-    local saved = ns.Config.SetBankAlt(name)
+    local saved
+    if role then
+        saved = ns.Config.SetDestination(role, name)
+        if not saved then return setHint("Check the character name.") end
+    else
+        saved = ns.Config.SetBankAlt(name)
+    end
     if saved then
-        ns.Print("Bank alt: " .. saved .. ". Mail goes only to this character.")
+        ns.Print((ns.Config.ROLES[role] or "Bank alt") .. ": " .. saved .. ".")
         setView("main")
     end
     UI.Refresh()
+    if saved and ns.BankAlt then ns.BankAlt.Redraw() end
     if saved and ns.MailWindow then ns.MailWindow.RefreshIfShown() end -- the list now has somewhere to go
     if ns.RoutesUI then ns.RoutesUI.RefreshIfShown() end -- its bank alt line
 end
@@ -125,7 +137,10 @@ end
 --- never sees). Pressed again, it clears the bank alt.
 function UI.ToggleHere()
     pendingUnknown = nil
-    if ns.Config.IsBankAltHere() then
+    if role then
+        ns.Config.SetDestination(role, nil)
+        setView("main")
+    elseif ns.Config.IsBankAltHere() then
         ns.Config.ClearBankAlt()
         ns.Print("No bank alt set on this realm and faction any more.")
     else
@@ -137,6 +152,7 @@ function UI.ToggleHere()
         end
     end
     if ns.BankAlt then ns.BankAlt.Redraw() end
+    if ns.MailWindow then ns.MailWindow.RefreshIfShown() end
     UI.Refresh()
     if ns.RoutesUI then ns.RoutesUI.RefreshIfShown() end -- its bank alt line
 end
@@ -232,14 +248,25 @@ local function createMailing()
     local label = views.Add("mailing", W.Label(frame, "GameFontNormal"))
     label:SetText("Bank alt:")
     current = views.Add("mailing", W.Label(frame, "GameFontHighlight"))
-    current:SetWidth(200)
     current:SetJustifyH("LEFT")
     changeButton = button("mailing", "Change...", 96, "Change", function()
         setView("pick")
         UI.Refresh()
     end, "Pick the character that receives the mail (same realm and faction), or say this character is the bank alt.")
-    row("mailing", 30, { { label, 20, -4 }, { current, 92, -4 }, { changeButton, -24, 0, "TOPRIGHT" } })
-    heading("mailing", "What gets mailed")
+    row("mailing", ROW, { { label, 20, -4 }, { current, 92, -4 }, { changeButton, -24, 0, "TOPRIGHT" } })
+    for _, key in ipairs({ "ah", "de" }) do
+        local title = views.Add("mailing", W.Label(frame, "GameFontNormalSmall"))
+        title:SetText(ns.Config.ROLES[key])
+        local value = views.Add("mailing", W.Label(frame, "GameFontHighlightSmall"))
+        local position = { value, 148, -5 }
+        roleLabels[key] = { title = title, position = position }
+        value:SetJustifyH("LEFT")
+        local change = button("mailing", "Change...", 96, "Change" .. key:upper(), function()
+            setView("pick", key)
+            UI.Refresh()
+        end, "Choose a recipient or press Use bank alt to follow your bank alt.")
+        row("mailing", 26, { { title, 20, -5 }, position, { change, -24, 0, "TOPRIGHT" } })
+    end
     amountLabel = stepper("minGain", "Amount",
         "Mail an item only when the auction house brings at least this much more than a vendor pays.")
     pctLabel = stepper("minGainPct", "Percent", "... and at least this much more than its vendor price, in percent.")
@@ -254,7 +281,7 @@ local function createMailing()
         items[#items + 1] = { b, 196 + (i - 1) * 60, 0 }
         durationButtons[i] = b
     end
-    row("mailing", 30, items)
+    row("mailing", ROW, items)
     disenchantButton = toggle("mailing", HALF, "Disenchant", function()
         ns.Config.Set("disenchant", not ns.Config.Get("disenchant"))
     end, function() return UI.DisenchantTip(ns.Config.Get("disenchant"), ns.Prices.DisenchantAddon()) end)
@@ -299,21 +326,21 @@ local function createMailing()
         ns.Config.Set("keepBest", not ns.Config.Get("keepBest"))
         if ns.BankAlt then ns.BankAlt.Redraw() end
     end, function() return UI.BestTip(ns.Config.Get("keepBest"), ns.Config.IsBankAltHere()) end), FULL)
-    row("mailing", ROW + 4, { { bestButton, LEFT, 0 } })
+    row("mailing", ROW, { { bestButton, LEFT, 0 } })
     -- Hand down bags (HandDown.lua; operator, 2026-12-06, pick "Hand down bags"): this character's own, on
     -- by default. It grows with its label too, and the window with the wider of the two.
     handButton = W.AutoGrow(toggle("mailing", HALF, "HandDown", function()
         ns.Config.Set(ns.HandDown.SETTING, not ns.Config.Get(ns.HandDown.SETTING))
         if ns.BankAlt then ns.BankAlt.Redraw() end
     end, function() return UI.HandDownTip(ns.Config.Get(ns.HandDown.SETTING)) end), HALF)
-    row("mailing", ROW + 4, { { handButton, LEFT, 0 } })
+    row("mailing", ROW, { { handButton, LEFT, 0 } })
     -- Send food to who eats it (Food.lua; operator, 2026-12-09, pick 8A): this character's own, on by
     -- default (off on the bank alt until it is set there). It grows with its label, and the window too.
     foodButton = W.AutoGrow(toggle("mailing", HALF, "Food", function()
         ns.Config.Set(ns.Food.SETTING, not ns.Config.Get(ns.Food.SETTING))
         if ns.BankAlt then ns.BankAlt.Redraw() end
     end, function() return UI.FoodTip(ns.Config.Get(ns.Food.SETTING), ns.Config.IsBankAltHere()) end), HALF)
-    row("mailing", ROW + 4, { { foodButton, LEFT, 0 } })
+    row("mailing", ROW, { { foodButton, LEFT, 0 } })
     -- What Send takes of the bank alt's share, by verdict (Bags.ApplySendSwitches): one switch per tag.
     local send = views.Add("mailing", W.Label(frame, "GameFontHighlight"))
     send:SetText("Send by tag")
@@ -322,12 +349,12 @@ local function createMailing()
         local key = ns.Valuation.SEND[tag]
         local b = toggle("mailing", 64, "Send" .. ns.Valuation.SEND_LABEL[tag], function()
             ns.Config.Set(key, not ns.Config.Get(key))
-        end, string.format("Send mails the items tagged %s (%s) to your bank alt while this is on.",
+        end, string.format("Send mails eligible %s (%s) items to the recipient shown in the preview.",
             ns.Valuation.SEND_TAG[tag], ns.Valuation.SEND_LABEL[tag]:lower()))
         items[#items + 1] = { b, 124 + (i - 1) * 68, 0 }
         sendButtons[tag] = b
     end
-    row("mailing", 30, items)
+    row("mailing", ROW, items)
 end
 
 -- Bags and more: in your bags, the windows ---------------------------------------------------
@@ -404,16 +431,14 @@ end
 local function createPicker()
     local h = views.Add("pick", W.Label(frame, "GameFontNormal"))
     h:SetPoint("TOPLEFT", 20, -46)
-    h:SetText("Who gets your mail?")
+    pickerTitle = h
     local sub = views.Add("pick", W.Label(frame, "GameFontHighlightSmall"))
     sub:SetPoint("TOPLEFT", 28, -66)
-    sub:SetText("Mailworthy mails only to this character (same realm and faction).")
+    sub:SetText("Choose a character on this realm and faction.")
     emptyHint = W.Label(frame, "GameFontHighlightSmall")
     emptyHint:SetWidth(WIDTH - 56)
     emptyHint:SetJustifyH("LEFT")
-    emptyHint:SetText("No other characters on this realm and faction yet: log in on your bank alt once "
-        .. "with Mailworthy installed, or type its name below. If this character is the bank alt (for "
-        .. "example for a main on another WoW account), press the button below instead.")
+    emptyHint:SetText("Log in on another character with Mailworthy installed, or type its name below.")
     for i = 1, UI.MAX_CHOICES do
         local r = {}
         r.button = W.Button(frame, "", 290, function()
@@ -522,7 +547,9 @@ function UI.BankAltText(bankAlt, here, choices, mark)
 end
 
 local function fillPicker(bankAlt, here, choices)
-    hereButton:SetText("This character is my bank alt")
+    pickerTitle:SetText(role and ns.Config.ROLES[role] or "Who gets your mail?")
+    if role then bankAlt, here = ns.Config.Destination(role), false end
+    hereButton:SetText(role and "Use bank alt" or "This character is my bank alt")
     W.SetToggled(hereButton, here)
     local shown, marked = 0, false
     for i, r in ipairs(choiceRows) do
@@ -612,6 +639,12 @@ local function fillMain(bankAlt, here, choices)
     local _, marked = ns.Comms.Mark(bankAlt)
     if not bankAlt then marked = false end
     current:SetText(UI.BankAltText(bankAlt, here, choices, marked and ns.Comms.MARK or nil))
+    for key, controls in pairs(roleLabels) do
+        local label = controls.position[1]
+        local name, why = ns.Config.Destination(key)
+        label:SetText(name or (why and "Invalid recipient" or "Use bank alt"))
+        controls.position[2] = math.max(148, 32 + (W.LabelWidth(controls.title) or 0))
+    end
     changeButton:SetText(bankAlt and "Change..." or "Choose...")
     local v = ns.Config.Values()
     amountLabel:SetText("Gain at least |cffffffff" .. money(v.minGain) .. "|r")
@@ -789,8 +822,16 @@ function UI.Refresh()
         end
     end
     -- Wider with its longest row, never narrower (the Hand down bags button starts in the same column).
-    frame:SetWidth(UI.WidthFor(math.max(W.WidthOf(bestButton, FULL), W.WidthOf(handButton, HALF),
-        W.WidthOf(foodButton, HALF))))
+    local width = UI.WidthFor(math.max(W.WidthOf(bestButton, FULL), W.WidthOf(handButton, HALF), W.WidthOf(foodButton, HALF)))
+    if view ~= "pick" and tab == "mailing" then
+        local right = 24 + 96 + 8
+        width = math.max(width, 92 + (W.LabelWidth(current) or 0) + right)
+        for _, controls in pairs(roleLabels) do
+            local pos = controls.position
+            width = math.max(width, pos[2] + (W.LabelWidth(pos[1]) or 0) + right)
+        end
+    end
+    frame:SetWidth(width)
     win.Finish(bottom, (view == "pick" and markedPick) or (view ~= "pick" and markedMain))
 end
 

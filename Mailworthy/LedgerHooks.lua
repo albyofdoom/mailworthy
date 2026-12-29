@@ -73,7 +73,7 @@ function Ledger.RecordSent(mail, via)
         key = g.key, profession = tonumber(g.profession), what = type(g.what) == "string" and g.what or nil,
         rev = tonumber(g.rev) } or nil
     local owed = mail.payback and math.max(0, (Ledger.Net(other))) or nil
-    local entry = Ledger.Add({ id = s.nextId, dir = "sent", other = other, subject = mail.subject,
+    local entry = Ledger.Add({ id = s.nextId, dir = "sent", own = mail.bankShare or nil, other = other, subject = mail.subject,
         items = valued(mail.items, owed), money = tonumber(mail.money) or 0, cod = tonumber(mail.cod) or 0, via = via,
         scope = guild and "guild" or nil, guild = guild, payback = mail.payback or nil })
     if entry.counted then

@@ -118,7 +118,7 @@ function S.FillTo(result, ctx)
     end
     S.toName:SetText("|cffffd100To:|r " .. lineName(recipients[1]))
     S.toNote:SetText(recipients[1].note)
-    local canSkip = recipients[1].bank and bankAlt ~= nil and not isBankAlt and not ctx.busy
+    local canSkip = (recipients[1].bank or result.totals.hasOverrideMail) and bankAlt ~= nil and not isBankAlt and not ctx.busy
     S.skipAltButton:SetText(ctx.skipped and "Undo skip" or "Skip once")
     W.SetToggled(S.skipAltButton, ctx.skipped)
     if canSkip then S.skipAltButton:Show() else S.skipAltButton:Hide() end

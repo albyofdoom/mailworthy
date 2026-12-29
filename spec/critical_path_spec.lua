@@ -4349,6 +4349,205 @@ describe("critical path: mailing", function()
         _G.DisenchantValueAPI = { GetValue = function(l) return de[tonumber(tostring(l):match("item:(%d+)"))] end }
     end
 
+    local seller, enchanter = "Fenn Willow", "Mira Étoile"
+    local function splitBags(n)
+        local s = WowStub.state
+        s.bags = {}
+        s.numSlots[0] = 24
+        WowStub.state.professions = { { index = 1, name = "Blacksmithing", rank = 50, maxRank = 150, skillLine = 164 } }
+        local function put(slot, id, name, price, opts)
+            local item = WowStub.item(id, name, opts or { count = 2, sell = 5, class = 15 })
+            WowStub.setBag(0, slot, item)
+            prices[item.hyperlink] = price
+        end
+        put(1, 4865, "Ruined Pelt", nil, { quality = 0, sell = 12, class = 15 })
+        ns.Pins.Set(4865, WowStub.link(4865, "Ruined Pelt"), ns.Pins.BANK, "spec")
+        put(2, 3001, "Unknown Ore")
+        put(3, 6516, "Bandit Cloak", 500, { quality = 2, sell = 206, class = 4, level = 18 })
+        put(4, 2775, "Silver Ore", 9000)
+        put(5, 2840, "Copper Bar", 900, { count = 10, sell = 10, class = 7, subclass = 7 })
+        put(6, 3003, "Dull Stone", 3)
+        for i = 1, n do put(6 + i, 3002, "Rich Ore", 9000) end
+        _G.DisenchantValueAPI = { GetValue = function() return 4000 end }
+        ns.Config.SetDestination("ah", seller)
+        ns.Config.SetDestination("de", enchanter)
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+    end
+
+    for _, n in ipairs({ 1, 13 }) do
+        it("one Send with separate bank recipients and " .. n .. " auction stacks", function()
+            local s = WowStub.state
+            s.gamepadUI = n == 13
+            splitBags(n)
+            local function press(button)
+                s.now = s.now + 1
+                button:Click()
+                local watcher = _G.MailworthyPadWatcher
+                watcher.scripts.OnUpdate(watcher, 0.2)
+            end
+            if s.gamepadUI then
+                s.activeFrame = MailFrame
+                local watcher = _G.MailworthyPadWatcher
+                watcher.scripts.OnUpdate(watcher, 0.2)
+                press(_G.MailworthyPadTriangle)
+            else
+                _G.MailworthyMailButton:Click()
+            end
+            local scan = ns.MailWindow.Result()
+            local expected = { [4865] = BANK_ALT, [3001] = BANK_ALT, [6516] = enchanter, [3002] = seller }
+            local preview, counts = {}, {}
+            for _, item in ipairs(scan.mail) do
+                assert.is_nil(item.result.to)
+                preview[item.itemID] = item.result.bankTo or BANK_ALT
+                counts[item.itemID] = item.count
+            end
+            assert.same(expected, preview)
+            assert.equal(3, #scan.keep)
+            assert.equal(2, scan.totals.byRecipient[""].stacks)
+            assert.equal(n, scan.totals.byRecipient[seller].stacks)
+            assert.equal(1, scan.totals.byRecipient[enchanter].stacks)
+            assert.equal(n == 1 and 3 or 4, scan.totals.mails)
+            if s.gamepadUI then
+                ns.Nav.Select(_G.MailworthyMailSend)
+                press(_G.MailworthyPadCross)
+            else
+                _G.MailworthyMailSend:Click()
+            end
+            ns.Config.SetDestination("ah", "New Seller")
+            deliver(ns)
+            assert.equal(scan.totals.mails, #s.sent)
+            for i, mail in ipairs(s.sent) do
+                assert.equal("", mail.body)
+                assert.equal(0, mail.money)
+                assert.equal(0, mail.cod)
+                assert.is_true(mail.count <= 12)
+                for _, stack in ipairs(s.sentItems[i]) do
+                    assert.equal(preview[stack.itemID], mail.name)
+                    counts[stack.itemID] = counts[stack.itemID] - stack.count
+                end
+            end
+            for _, count in pairs(counts) do assert.equal(0, count) end
+            local receipt = ns.Mailer.Receipt()
+            assert.equal(scan.totals.mails, receipt.sent)
+            assert.equal(3, #receipt.recipients)
+            assert.equal(#s.sent, #ns.Ledger.Store().log)
+            for _, entry in ipairs(ns.Ledger.Store().log) do
+                assert.is_true(entry.own)
+                assert.is_false(entry.counted)
+            end
+        end)
+    end
+
+    it("sends long shots and automatic spikes to the auction alt with their original tags", function()
+        ns.Config.SetDestination("ah", seller)
+        longShotBags()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local function auctionRow(id)
+            for _, item in ipairs(ns.MailWindow.Result().mail) do
+                if item.itemID == id then
+                    assert.equal("ah", ns.Valuation.Verdict(item, false))
+                    assert.equal(seller, item.result.bankTo)
+                    return item.result
+                end
+            end
+            error("missing auction row")
+        end
+        assert.truthy(auctionRow(4470).longShot)
+        bankHereSetup()
+        spike(2840, 900, 100)
+        ns.MailWindow.Refresh()
+        assert.truthy(auctionRow(2840).spike)
+    end)
+
+    it("holds the whole run when the auction quantity changes or the DE share disappears", function()
+        splitBags(1)
+        _G.MailworthyMailButton:Click()
+        WowStub.state.bags[0][7].stackCount = 5
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assert.equal(0, #WowStub.state.sent)
+        ns.Config.SetDestination("de", ns.PlayerName())
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assert.equal(0, #WowStub.state.sent)
+        assert.equal(2, ns.MailWindow.Result().totals.mails)
+    end)
+
+    it("changing the auction recipient before Send refreshes the preview and needs a second press", function()
+        splitBags(1)
+        _G.MailworthyMailButton:Click()
+        ns.Config.SetDestination("ah", enchanter)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assert.equal(0, #WowStub.state.sent)
+        assert.equal(2, ns.MailWindow.Result().totals.mails)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assert.equal(2, #WowStub.state.sent)
+        assert.equal(enchanter, WowStub.state.sent[2].name)
+    end)
+
+    it("holds invalid and self roles independently and keeps the warehouse switches", function()
+        splitBags(1)
+        MailworthyDB.mailRoles[ns.Util.RealmKey()].ah = " "
+        ns.Config.SetDestination("de", ns.PlayerName())
+        ns.Config.Set("sendBank", false)
+        _G.MailworthyMailButton:Click()
+        assert.same({ [4865] = BANK_ALT, [3001] = BANK_ALT }, previewed(ns))
+        local why = {}
+        for _, item in ipairs(ns.MailWindow.Result().keep) do why[item.itemID] = item.result.held end
+        assert.matches("invalid", why[3002])
+        assert.matches("this character", why[6516])
+        ns.Config.SetDestination("ah", seller)
+        ns.Config.SetDestination("de", enchanter)
+        ns.Config.Set("sendAuction", false)
+        ns.Config.Set("sendDisenchant", false)
+        ns.Config.Set("sendVendor", true)
+        ns.MailWindow.Refresh()
+        assert.same({ [4865] = BANK_ALT, [3001] = BANK_ALT, [3003] = BANK_ALT }, previewed(ns))
+        ns.MailWindow.PickFor(2840, ns.Routes.AH):Click()
+        assert.equal(1, ns.MailWindow.Result().totals.byRecipient[seller].stacks)
+        _G.MailworthyMailSkipBankAlt:Click()
+        assert.equal(0, #ns.MailWindow.Result().mail)
+    end)
+
+    it("keeps fallback mail at the warehouse and merges roles chosen as the bank alt", function()
+        splitBags(1)
+        _G.Auctionator = nil
+        _G.DisenchantValueAPI = nil
+        _G.MailworthyMailButton:Click()
+        local scan = ns.MailWindow.Result()
+        assert.same({ "" }, scan.totals.recipients)
+        assert.equal(BANK_ALT, previewed(ns)[3002])
+        useAuctionator(prices)
+        ns.Config.SetDestination("ah", BANK_ALT)
+        ns.Config.SetDestination("de", BANK_ALT)
+        ns.MailWindow.Refresh()
+        assert.same({ "" }, ns.MailWindow.Result().totals.recipients)
+        assert.equal(1, ns.MailWindow.Result().totals.mails)
+    end)
+
+    it("keeps failed prices and gives a competing Enchanting binding priority over DE", function()
+        splitBags(1)
+        ns.Routes.Add(BOB, ENCHANTING, { cap = 10000 })
+        local failed = WowStub.state.bags[0][7].hyperlink
+        Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, link)
+            if link == failed then error("boom") end
+            return prices[link]
+        end
+        _G.MailworthyMailButton:Click()
+        assert.equal(BOB, previewed(ns)[6516])
+        assert.is_nil(previewed(ns)[3002])
+        ns.Config.ClearBankAlt()
+        ns.MailWindow.Refresh()
+        assert.same({ [6516] = BOB }, previewed(ns))
+        ns.Config.SetBankAltHere()
+        ns.MailWindow.Refresh()
+        assert.same({ [6516] = BOB }, previewed(ns))
+    end)
+
     it("an Enchanting binding's Gear switch (mouse): gear that sells for more goes the normal way, the rest to the friend", function()
         gearBags()
         ns.Routes.Add(BOB, ENCHANTING, { cap = 10000 }) -- the switch on: a new binding's default (2026-11-29)

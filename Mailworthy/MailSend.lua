@@ -60,7 +60,7 @@ end
 --- How many of an item each recipient gets counts too (Codex review, 2026-11-08): Return to sender
 --- splits one item between its sender and the usual recipient by stacks, so stacks moved between
 --- the preview and Send would change who gets how many; such an entry has `count` / `wasCount`.
-function UI.Changed(shown, fresh, previewAlt, freshAlt, stayed)
+function UI.Changed(shown, fresh, previewAlt, freshAlt, stayed, strict)
     if freshAlt == nil then freshAlt = previewAlt end
     local function key(it) return it.link or it.itemID end
     local function count(it) return tonumber(it.count) or 0 end
@@ -68,7 +68,7 @@ function UI.Changed(shown, fresh, previewAlt, freshAlt, stayed)
     for _, it in ipairs(stayed or {}) do kept[key(it)] = true end
     local was, named = {}, { [tostring(previewAlt)] = true }
     for _, it in ipairs(shown or {}) do
-        local to = tostring(it.result and it.result.to or previewAlt)
+        local to = tostring(it.result and (it.result.to or it.result.bankTo) or previewAlt)
         local k = key(it)
         was[k] = was[k] or {}
         was[k][to] = (was[k][to] or 0) + count(it)
@@ -76,12 +76,12 @@ function UI.Changed(shown, fresh, previewAlt, freshAlt, stayed)
     end
     local changed, now, order = {}, {}, {}
     for _, it in ipairs(fresh or {}) do
-        local to = tostring(it.result and it.result.to or freshAlt)
+        local to = tostring(it.result and (it.result.to or it.result.bankTo) or freshAlt)
         local k = key(it)
         local before = was[k]
         if kept[k] and not before then
             changed[#changed + 1] = { item = it, was = "Staying", to = to }
-        elseif (before and not before[to]) or (not before and not named[to]) then
+        elseif (before and not before[to]) or (not before and (strict or not named[to])) then
             changed[#changed + 1] = { item = it, was = before and next(before) or nil, to = to }
         elseif before then
             now[k] = now[k] or {}
@@ -99,6 +99,17 @@ function UI.Changed(shown, fresh, previewAlt, freshAlt, stayed)
             changed[#changed + 1] = { item = n.item, was = to, to = to, count = n.count, wasCount = was[k][to] }
         end
     end
+    -- With separate recipients also compare shares that dropped to zero (including a
+    -- role that now points here). Legacy profiles allow a vanished item to drop out.
+    if not strict or #changed > 0 then return changed end
+    for _, it in ipairs(shown or {}) do
+        local k = key(it)
+        local to = tostring(it.result and (it.result.to or it.result.bankTo) or previewAlt)
+        if not (now[k] and now[k][to]) then
+            changed[1] = { item = it, was = to, to = to, count = 0, wasCount = was[k][to] }
+            break
+        end
+    end
     return changed
 end
 
@@ -114,12 +125,14 @@ function UI.Send()
     -- Folded (Widgets.Fold): the list isn't on screen, so nothing is sent, whatever pressed Send.
     if W.Folded(S.frame) then return end
     ns.lastCommand = "Mailworthy Send"
+    local explicit = S.result.totals.explicitRecipient
     local shown, alt, stayed = S.result.mail, S.shownAlt, S.result.keep
     UI.Refresh() -- the freshest scan, so the mail list is what's in the bags now
     -- AGENTS Safety: mail goes only to the recipients the player saw. If the fresh scan sends
     -- anything elsewhere, nothing goes: the list now shows where, and a second press sends it.
     local result = S.result
-    local changed = UI.Changed(shown, result.mail, alt, ns.Config.BankAlt(), stayed)
+    local strict = explicit or result.totals.explicitRecipient
+    local changed = UI.Changed(shown, result.mail, alt, ns.Config.BankAlt(), stayed, strict)
     if #changed > 0 then
         local c = changed[1]
         local firstName = S.firstName

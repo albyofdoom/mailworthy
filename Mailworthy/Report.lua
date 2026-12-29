@@ -98,6 +98,8 @@ function Report.Build()
             ns.BankAlt.IsBankAlt() and " - the bank alt" or ""),
         "realm: " .. ns.Characters.RealmText(),
         "bank alt: " .. tostring(ns.Config.BankAlt() or "none set"),
+        "auction alt: " .. tostring(ns.Config.Destination("ah") or "invalid or unset")
+            .. ", disenchanter: " .. tostring(ns.Config.Destination("de") or "invalid or unset"),
         string.format("server: launch day %s (realm first seen %s)", tostring(ns.Config.ServerDay()),
             date("%Y-%m-%d", ns.Config.FirstSeen())),
         ns.Bags.SettingsLine(v, { extra = {

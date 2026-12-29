@@ -1,9 +1,9 @@
 # Mailworthy plan
 
 Mailworthy prices every item in your bags three ways (vendor, auction house
-after fees, disenchant). At a mailbox, one button sends everything worth more
-than its vendor price to your bank alt. The bank alt lists on the AH and
-disenchants. Everything else stays in your bags for the vendor.
+after fees, disenchant). At a mailbox, one press sends the previewed stacks
+to their recipients. The bank alt handles storage and, by default, auctions
+and disenchanting. Each of the latter two jobs can have its own recipient.
 
 Target: WoW Forever (`## Interface: 16001`, classic-style client with modern
 `C_` namespaces), played with a gamepad. Learnings carried over from
@@ -90,10 +90,10 @@ Notes:
      close it. On the Inbox tab there is no Send button (a note says to open the
      Send Mail tab) and the window follows the player there (UX pass, 2026-11-06;
      v0.16.1's secure tab button didn't show in game and is gone, 2026-11-06).
-     With more than one recipient (bindings), "To:" gets one line per recipient
+     With more than one recipient (bank roles or bindings), "To:" gets one line per recipient
      (what they get, how many mails; at most three, then "+N more") and the
      Mailing list is grouped by recipient, the bank alt's first.
-4. **Send.** Mail 1 of N goes to the bank alt (12 items per mail), and each
+4. **Send.** The warehouse goes first if it has mail (12 stacks per letter), and each
    next mail follows on `MAIL_SEND_SUCCESS` without another press.
 5. **Vendor the rest.** Whatever stays in your bags is worth more at the vendor
    (or has no price data, or is locked).
@@ -117,7 +117,8 @@ the same pattern that made the More-menu entry taint gamepad input (alpha2).
 
 | Setting | Default | Scope |
 |---|---|---|
-| Bank alt (mail recipient) | none; the mailbox button opens settings until it's set | account, per realm + faction |
+| Bank alt (warehouse) | Optional. Without one the whole bank share stays here. | account, per realm + faction |
+| Auction alt (AH), Disenchanter (DE) | Each follows the bank alt until explicitly chosen. Use bank alt restores inheritance independently. | account, per realm + faction |
 | Keep my professions' materials | **on**: trade goods this character's crafting professions use stay in the bags (cloth for Tailoring / First Aid, leather for Leatherworking, metal & stone for Blacksmithing, those plus parts / explosives / devices for Engineering, herbs for Alchemy, dust / essences / shards for Enchanting, meat and fish for Cooking; `Valuation.PROFESSION_MATS` by skill line ID and trade-goods subclass; gathering professions need nothing; elementals stay mailable). Operator, 2026-10-22 | account |
 | Include disenchant value | **on if Siz DisenchantValue (or Disenchantry) is installed**, otherwise off. The default applies only until the player touches the checkbox; after that their choice persists | account |
 | Minimum gain over vendor | **1s and 25%** (both must hold; operator 2026-11-07, was 5s); two steppers in the settings window (gold/silver amount, percent), changeable any time, including from the preview's Settings button | account |

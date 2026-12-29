@@ -580,7 +580,8 @@ local function fillMailRow(row, item)
     row.name:SetText(UI.ItemText(item.link, item.count, item.stacks))
     local to = item.result.to and S.firstName(item.result.to)
     local route = item.result.route
-    row.chip:SetText(to and ((route == "payback" and "PB back to " or route == "return" and "back to " or "to ") .. to) or chip[1])
+    row.chip:SetText(to and ((route == "payback" and "PB back to " or route == "return" and "back to " or "to ") .. to)
+        or (item.result.bankTo and (chip[1] .. " " .. S.firstName(item.result.bankTo))) or chip[1])
     row.chipBg:SetColorTexture(chip[2], chip[3], chip[4], 0.9)
     row.gain:SetText(UI.GainText(item.result))
     -- The switch sits left of the gain; what a wide one needs past its room comes off the item's name,

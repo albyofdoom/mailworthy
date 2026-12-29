@@ -105,9 +105,9 @@ function Mailer.Plan(items, bankAlt)
     local groups, order = {}, {}
     for _, item in ipairs(items) do
         local r = item.result or {}
-        local key = r.to and (r.to .. "|" .. tostring(r.what)) or ""
+        local key = r.to and (r.to .. "|" .. tostring(r.what)) or (r.bankTo and ("|" .. r.bankTo) or "")
         if not groups[key] then
-            groups[key] = { to = r.to or bankAlt, what = r.to and r.what or nil, items = {},
+            groups[key] = { to = r.to or r.bankTo or bankAlt, bankShare = not r.to, what = r.to and r.what or nil, items = {},
                 returning = r.to ~= nil and r.route == "return" or nil,
                 payback = r.to ~= nil and r.route == "payback" or nil } -- Paybacks.lua: valued by its materials
             if key == "" then table.insert(order, 1, key) else order[#order + 1] = key end
@@ -120,7 +120,8 @@ function Mailer.Plan(items, bankAlt)
         for _, item in ipairs(group.items) do
             for _, s in ipairs(item.slots) do
                 if not currentMail or #currentMail.stacks >= Mailer.PER_MAIL then
-                    currentMail = { to = group.to, what = group.what, returning = group.returning, payback = group.payback,
+                    currentMail = { to = group.to, bankShare = group.bankShare or nil,
+                        what = group.what, returning = group.returning, payback = group.payback,
                         stacks = {} }
                     mails[#mails + 1] = currentMail
                 end
@@ -146,6 +147,9 @@ function Mailer.Blocker(bankAlt, mails)
     local anyToAlt = not mails or #mails == 0
     for _, mail in ipairs(mails or {}) do
         if not mail.what then anyToAlt = true end
+        if mail.bankShare and mail.to ~= bankAlt and (not mail.to or tostring(mail.to):lower() == me) then
+            return "check the bank mail recipient"
+        end
         if mail.what and mail.to and tostring(mail.to):lower() == me then
             return "a binding points at this character: remove it"
         end
@@ -519,7 +523,8 @@ local function sendMail(index)
     -- carries its note (FirstMail.lua; operator, 2026-12-01), one letter per player.
     local subject = Mailer.Subject(state.mails, index)
     mail.subject = subject
-    local okBody, body = pcall(ns.FirstMail.Body, mail.to)
+    local okBody, body = true, ""
+    if not mail.bankShare then okBody, body = pcall(ns.FirstMail.Body, mail.to) end
     if not okBody or type(body) ~= "string" then
         ns.Log.Caught("mailer", "first mail note error: %s", tostring(body))
         body = ""
@@ -632,7 +637,8 @@ local function credit(mail)
     mail.sent = true
     record(mail)
     -- On the list of players mailed (FirstMail.lua): no note in their next mail.
-    local okFirst, added = pcall(ns.FirstMail.Remember, mail.to)
+    local okFirst, added = true, false
+    if not mail.bankShare then okFirst, added = pcall(ns.FirstMail.Remember, mail.to) end
     if not okFirst then
         ns.Log.Caught("mailer", "first mail list error: %s", tostring(added))
     elseif added then
@@ -653,7 +659,7 @@ local function credit(mail)
             items[#items + 1] = { itemID = stack.itemID, link = stack.link, count = stack.count }
         end
         local okLog, err = pcall(ns.Ledger.RecordSent, { to = mail.to, subject = mail.subject, items = items,
-            guild = guild, payback = mail.payback }, "Mailworthy")
+            guild = guild, payback = mail.payback, bankShare = mail.bankShare }, "Mailworthy")
         if not okLog then ns.Log.Caught("mailer", "ledger error: %s", tostring(err)) end
     end
     if guild then -- the guild contributions count it (not mail to this account's own characters)

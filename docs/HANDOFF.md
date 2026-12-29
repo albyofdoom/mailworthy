@@ -4,6 +4,14 @@ Everything a new agent needs to continue Mailworthy from this directory. It
 was built in one long session that started in the LedgerLink repo; this file
 replaces that conversation. Read it fully, then `docs/PLAN.md`.
 
+## Local change under review
+
+Settings → Mailing now offers optional Auction alt (AH) and Disenchanter (DE)
+recipients under Bank alt. Older references to mailing AH and DE to the bank alt
+describe the default. The warehouse still receives BA and fallback mail.
+See the architecture notes for the address snapshot and bank-share accounting,
+and README Beta unknowns for the outstanding in-game checks.
+
 ## 1. What Mailworthy is
 
 A WoW **Forever** addon (client 1.60.1, `## Interface: 16001`; classic-style game,

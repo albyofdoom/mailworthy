@@ -285,6 +285,43 @@ function Config.SetBankAlt(name)
     return name
 end
 
+-- Optional bank-share destinations. A missing key inherits, a damaged value never does.
+Config.ROLES = { ah = "Auction alt (AH)", de = "Disenchanter (DE)" }
+
+local function roleName(name)
+    name = Config.Clean(name)
+    if name and not name:find("[^%a \128-\255]") then return name end
+end
+
+function Config.Destination(role)
+    local saved = db().mailRoles
+    if saved == nil then return Config.BankAlt() end
+    local roles = type(saved) == "table" and saved[(realmKey())]
+    if roles == nil or (type(roles) == "table" and roles[role] == nil) then return Config.BankAlt() end
+    local name = type(roles) == "table" and roleName(roles[role])
+    if not name then return nil, "invalid " .. Config.ROLES[role], true end
+    if Util.NameKey(name) == Util.NameKey(ns.PlayerName()) then
+        return name, Config.ROLES[role] .. " is this character", true
+    end
+    return name, nil, true
+end
+
+function Config.SetDestination(role, name)
+    if not Config.ROLES[role] then return end
+    local key, realm, faction = realmKey()
+    if name ~= nil then
+        name = roleName(name)
+        if not name then return end
+        local entry = knownEntry(name)
+        name = entry and entry.name or name
+        remember(name, realm, faction)
+    end
+    local roles = Util.Store(db(), "mailRoles", key)
+    roles[role] = name
+    if ns.Bags then ns.Bags.InputsChanged("mail recipient", true) end
+    return name
+end
+
 --- This character declares itself the bank alt (the control in the settings window).
 --- Same slot as a picked name, so every other character on this realm + faction
 --- on this account mails to it, and BankAlt.IsBankAlt() is true here. Needed when

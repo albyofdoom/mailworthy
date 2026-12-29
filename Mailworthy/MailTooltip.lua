@@ -21,9 +21,13 @@ local function nextPickText(item)
     if nextState == ns.Routes.ALT then text = text .. " (to " .. S.firstName(ns.Config.BankAlt()) .. ")" end
     for _, r in ipairs(choices) do
         if r.key == nextState then
-            -- (a kept row's AH has no player of its own: it goes to the bank alt, to be sold)
-            local to = r.ah and ns.Config.BankAlt() or ns.Routes.Recipient(r)
-            text = text .. " (to " .. S.firstName(to) .. (r.ah and ", to sell" or "") .. ")"
+            if r.ah then
+                local to, why, explicit = ns.Config.Destination("ah")
+                text = text .. (why and (" (stays: " .. why .. ")")
+                    or (" (to " .. (explicit and to or S.firstName(to)) .. ", to sell)"))
+            else
+                text = text .. " (to " .. S.firstName(ns.Routes.Recipient(r)) .. ")"
+            end
         end
     end
     return text, item.bankRow ~= nil and (nextState == ns.Routes.MINE or nextState == ns.Routes.ALT)
@@ -59,8 +63,8 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
             or ("It stays: " .. UI.StayReason(r) .. ".")
         return where, busy and UI.BUSY_LINE or (verb .. " to lock it, so it always stays."), pick
     end
-    local to = r.to or bankAlt
-    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. S.firstName(to)
+    local to = r.to or r.bankTo or bankAlt
+    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. (r.bankTo or S.firstName(to))
         .. (r.pinned and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
     -- The pin beats this character's own profession (operator, 2026-11-13): said on the row too.
     if r.pinConflict then
@@ -232,8 +236,10 @@ function UI.PickLines(item, pad, busy)
             line(r.key, string.format("%s: to %s, your character (%s)", ns.Routes.PickLabel(r.key, choices),
                 S.firstName(r.to), ns.Food.ToText(r)))
         elseif r.ah then -- a kept row's way to the auction house (Routes.SellChoice): this visit only
-            line(r.key, string.format("AH: to %s (your bank alt), to sell; this visit only%s",
-                S.firstName(ns.Config.BankAlt()), r.spike and (": " .. ns.Valuation.SpikeText(r.spike)) or ""))
+            local to, why, explicit = ns.Config.Destination("ah")
+            local who = explicit and to or (S.firstName(to) .. " (your bank alt)")
+            line(r.key, why and ("AH: stays, " .. why) or string.format("AH: to %s, to sell; this visit only%s",
+                who, r.spike and (": " .. ns.Valuation.SpikeText(r.spike)) or ""))
         else
             line(r.key, string.format("%s: to %s (%s)", ns.Routes.PickLabel(r.key, choices), S.firstName(ns.Routes.Recipient(r)),
                 ns.Routes.Describe(r)))

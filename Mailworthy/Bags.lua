@@ -586,6 +586,21 @@ local function holdShare(item, settings)
     if settings.hold and r.action == "mail" and not r.to then r.action, r.held = "keep", settings.hold end
 end
 
+-- Resolve only the final bank share. result.to is reserved for diversions.
+local function address(item, settings)
+    local r = item.result
+    if r.action ~= "mail" or r.to or not ns.Config.ROLES[r.route] then return end
+    local to, why, explicit = ns.Config.Destination(r.route)
+    if not explicit then return end
+    r.explicitRecipient = true
+    if why then
+        r.addressError = why
+        if not settings.forTags then r.action, r.held = "keep", why end
+    elseif to and ns.Util.NameKey(to) ~= ns.Util.NameKey(ns.Config.BankAlt()) then
+        r.bankTo = to
+    end
+end
+
 --- Value one item: its facts, its verdict, the bank alt's share held, the send switches.
 local function value(item, ctx)
     gatherFacts(item, ctx)
@@ -596,6 +611,7 @@ local function value(item, ctx)
     item.spike = d.spike -- Routes.Choose: while it is on, Here and Alt are both saved sides
     holdShare(item, ctx.settings)
     Bags.ApplySendSwitches(item, ctx.settings, ctx.priced)
+    address(item, ctx.settings)
 end
 
 --- Return to sender: what another player mailed this character goes back to them (Returns.Split over
@@ -697,12 +713,13 @@ end
 --- stacks, postage, the bank alt's gain, stacks to bindings and returns, unpriced) and per recipient
 --- (`stacksTo`: stacks per mail run, for countMails).
 local function tally(result, item, stacksTo)
+    if item.result.explicitRecipient then result.totals.explicitRecipient = true end
     if item.result.action == "mail" then
         table.insert(result.mail, item)
         local t = result.totals
         t.items, t.stacks = t.items + item.count, t.stacks + item.stacks
         t.postage = t.postage + item.result.postage
-        local to = item.result.to or "" -- "" = the bank alt
+        local to = item.result.to or item.result.bankTo or "" -- "" = the bank alt
         if item.result.to then t.routed = t.routed + item.stacks else t.gain = t.gain + (item.result.gain or 0) end
         -- To the bank alt with no gain known (no auction price yet): the total says so (Codex review).
         -- A long shot has a price and no gain of its own: counted apart, never as "no price yet".
@@ -725,9 +742,11 @@ local function tally(result, item, stacksTo)
         stacksTo[to][group] = (stacksTo[to][group] or 0) + item.stacks
         local each = t.byRecipient[to]
         each.items, each.stacks = each.items + item.count, each.stacks + item.stacks
-        if item.result.what and not each.what[item.result.what] then
-            each.what[item.result.what] = true
-            each.what[#each.what + 1] = item.result.what
+        local what = item.result.bankTo and ns.Config.ROLES[item.result.route] or item.result.what
+        if item.result.bankTo then t.hasOverrideMail = true end
+        if what and not each.what[what] then
+            each.what[what] = true
+            each.what[#each.what + 1] = what
         end
     elseif ns.Valuation.Unmailable(item.result) then
         table.insert(result.unmailable, item)
@@ -765,7 +784,7 @@ local function sortLists(result)
     local order = {}
     for i, to in ipairs(result.totals.recipients) do order[to] = i end
     table.sort(result.mail, function(a, b)
-        local oa, ob = order[a.result.to or ""] or 0, order[b.result.to or ""] or 0
+        local oa, ob = order[a.result.to or a.result.bankTo or ""] or 0, order[b.result.to or b.result.bankTo or ""] or 0
         if oa ~= ob then return oa < ob end
         return byGain(a, b)
     end)
@@ -1096,7 +1115,7 @@ function Bags.Report(result)
     for _, item in ipairs(result.mail) do
         local w = workings(item, s)
         lines[#lines + 1] = string.format("MAIL %s %s: %s%s", ROUTE[item.result.route] or "?", itemName(item),
-            item.result.reason, w ~= "" and (" - " .. w) or "")
+            (item.result.bankTo and ("to " .. item.result.bankTo .. ", ") or "") .. item.result.reason, w ~= "" and (" - " .. w) or "")
     end
     for _, item in ipairs(result.keep) do
         local w = workings(item, s)

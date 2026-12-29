@@ -1,8 +1,8 @@
 # Mailworthy
 
-A WoW Forever addon. Open a mailbox, press the **Mailworthy** button, and
-every bag item worth more on the auction house (after fees) or disenchanted
-than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
+A WoW Forever addon. Open a mailbox and press **Mailworthy** to review the items
+grouped by recipient. Press **Send** once to mail the list, up to 12 stacks
+per letter. Your bank alt receives the auction and disenchant items by default.
 
 - **Prices** come from Auctionator (optional, recommended) or TradeSkillMaster (its
   AuctionDB minimum buyout, capped by its market value). With both installed, each item is
@@ -28,14 +28,39 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
 
 ## Using it
 
+### Choosing where auction and disenchant items go
+
+Open **Settings → Mailing** and choose a **Bank alt** for storage. Below it,
+**Auction alt (AH)** and **Disenchanter (DE)** each start with that same name.
+Press **Change...** on either row and choose a character. For a second account,
+type the full name, check the spelling and press **Use name** again if asked.
+These settings apply to this account on this realm and faction. Each explicit
+choice stays fixed when you change the bank alt. To restore the default, open
+that row and press **Use bank alt**. Reset both rows to use one bank recipient.
+
+- **AH** goes to the auction alt, including long shots, material price spikes
+  and a row's AH selection. **DE** goes to the disenchanter only when the
+  final decision is to mail for disenchanting. No Enchanting binding is needed.
+- **BA**, eligible unpriced or stale items, fallback mail and eligible **V**
+  items go to the bank alt. V starts off. **Send by tag** still controls
+  automatic mail. Pins, explicit row choices and bindings keep their usual rules.
+- **Skip once**, no bank alt or playing the bank alt keeps the whole bank
+  share here. An invalid role or one naming the sender holds just that share.
+  Check the Staying rows for the reason. Local disenchant, BH and locked items stay.
+- Review each **To** line before sending. Shared bank destinations use the same
+  letters. If a recipient or quantity changes during the check, review the
+  refreshed list and press **Send** again. Settings changes cannot reroute a queued letter.
+
+### At the mailbox
+
 - **At a mailbox:** click the **Send Mail** tab and the Mailworthy window opens beside it
   (or click **Mailworthy** under the mail window; controller: R1 (RB on an Xbox controller) to the Send Mail tab opens
   it, Triangle (Y) closes and reopens it; Mailworthy's own hints draw your controller's buttons). Opened on the Inbox, its Send button is greyed out and says "Click Send Mail". The window shows who gets the mail, what goes and why,
   what stays and why, and the total gain. **Send** mails it all in one press, 12 stacks
   per mail; while it runs the button is **Stop** (the mail already on its way arrives, the rest
   stays). When it is done the window and chat say what went, to whom, for how much, and what
-  stayed. Mailworthy never spends your last 5s on postage: if the postage would leave you with less than 5s, nothing is sent and Send shows the postage instead (and a run stops before the mail that would). Pressing an item locks it, so it stays. **Skip once** beside your bank alt keeps
-  its share in the bags for this visit (bindings still go). Hovering an item says what the
+  stayed. Mailworthy never spends your last 5s on postage: if the postage would leave you with less than 5s, nothing is sent and Send shows the postage instead (and a run stops before the mail that would). Pressing an item locks it, so it stays. **Skip once** keeps
+  all bank, auction and disenchant mail in the bags for this visit (bindings still go). Hovering an item says what the
   window does with it, or why it stays.
 - **Return to sender:** a toggle in the window, on every character (bank alt too). Pressed,
   what other characters mailed you joins the Mailing list to go back to them (whole stacks, up
@@ -212,7 +237,7 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   characters on that realm and faction (or this character only). Each binding has a
   **price cap**, checked against the item's auction price each (10s for a new binding; the
   **-** and **+** buttons step it from 50c to 100g, or to no cap): anything at or above it
-  follows your normal rules, so what the market wants goes to your bank alt instead. An
+  follows your normal rules, including your AH and DE destinations. An
   **Enchanting** binding also has a **Gear** button: "Gear: all green and blue" sends every
   green and blue piece, "Gear: only when disenchanting pays more" sends a piece only when it
   disenchants for more than the auction house would net and more than a vendor pays (a piece
@@ -482,7 +507,7 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   your bags (the window says "sending Auction items is off"). **V** (a vendor pays more) is off:
   switch it on and items the auction house prices under a vendor go to the bank alt too, for it
   to sell, with their postage counted in the total (it is often more than the item is worth).
-  Grey junk, items with no auction price and failed price lookups still stay. The switches
+  V never adds grey junk or failed price lookups. Eligible unpriced items still go to storage. The switches
   change what is mailed, never a tag; a binding's share, a return, a pinned item and every hard
   keep are untouched.
 
@@ -553,6 +578,12 @@ bindings, no bag contents. `/mw report` has "guild contributions" and "guild exp
 only: what is counted, and what the API returns right now).
 
 ## Beta unknowns (check in game)
+
+- **Separate AH and DE recipients** have only been tested in the WoW stub. Check
+  the two Mailing rows with wide fonts, long accented names, mouse and controller.
+  Reload and verify both names. With inexpensive items, confirm the To lines,
+  role chips, postage, three inbox deliveries and receipt against the preview.
+  Check Skip once and both Use bank alt resets. Include `/mw report` for a mismatch.
 
 Everything unverified is wrapped defensively (pcall / nil checks). Results of
 each in-game round are in [docs/DISCOVERY-SESSION-2.md](docs/DISCOVERY-SESSION-2.md).
